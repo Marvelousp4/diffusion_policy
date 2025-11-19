@@ -108,7 +108,7 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
         env_runner = hydra.utils.instantiate(
             cfg.task.env_runner,
             output_dir=self.output_dir)
-        assert isinstance(env_runner, BaseImageRunner)
+        assert env_runner is None or isinstance(env_runner, BaseImageRunner)
 
         # configure logging
         wandb_run = wandb.init(
@@ -216,9 +216,10 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
 
                 # run rollout
                 if (self.epoch % cfg.training.rollout_every) == 0:
-                    runner_log = env_runner.run(policy)
-                    # log all
-                    step_log.update(runner_log)
+                    if env_runner is not None:
+                        runner_log = env_runner.run(policy)
+                        # log all
+                        step_log.update(runner_log)
 
                 # run validation
                 if (self.epoch % cfg.training.val_every) == 0:
@@ -248,7 +249,9 @@ class TrainDiffusionUnetImageWorkspace(BaseWorkspace):
                         
                         result = policy.predict_action(obs_dict)
                         pred_action = result['action_pred']
-                        mse = torch.nn.functional.mse_loss(pred_action, gt_action)
+                        # Only compare the first n_action_steps
+                        n_action_steps = pred_action.shape[1]
+                        mse = torch.nn.functional.mse_loss(pred_action, gt_action[:, :n_action_steps])
                         step_log['train_action_mse_error'] = mse.item()
                         del batch
                         del obs_dict

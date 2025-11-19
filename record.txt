@@ -1,0 +1,376 @@
+train: 
+~/miniconda3/envs/robodiff/bin/python train.py --config-dir=. --config-name=dexart_toilet_flow_only.yaml training.seed=42 training.device=cuda:0 training.num_epochs=50
+
+
+Flow data: 形状 (1, 65, 256, 2) - 输入的光流数据
+Actions: 形状 (65, 28) - 输出的动作数据
+
+Loaded 30 episodes for task bucket
+Total dataset length: 1393
+Number of training episodes: 27
+Validation episodes: 3
+Batch size from config: 64
+Steps per epoch = dataset_length / batch_size = 1393 / 64 = 21
+
+Episode lengths:
+  Episode 0: 65 frames
+  Episode 1: 60 frames
+  Episode 2: 57 frames
+  Episode 3: 58 frames
+  Episode 4: 52 frames
+
+
+obs: (horizon, obs_dim) = (16, 534)
+action: (horizon, action_dim) = (16, 28)
+
+Input (Observation):
+  - Flow data: 512 dims (from 256x2 flow vectors, flattened)
+
+Output (Action):
+  - Action: 28 dims
+
+
+
+
+### Overview
+```
+Input Flow (512-dim) → Global Conditioning → ConditionalUnet1D → Diffusion Denoising → Output Actions (28-dim)
+```
+
+### 2.1 Input Layer
+**Dimensions:**
+- **Raw Flow Data:** (batch, horizon=16, 256, 2) 
+  - 256 x 2 spatial flow field
+- **Flattened Flow:** (batch, horizon=16, 512)
+  - Flattened to 512-dim vector per timestep
+- **Global Condition:** (batch, 512*2=1024)
+  - n_obs_steps=2, so concatenate 2 observation timesteps
+  - Shape: (batch, 1024)
+
+**Processing:**
+```python
+# In DexartFlowOnlyDataset
+flow_flat = flow.reshape(T, -1)  # (T, 256*2) = (T, 512)
+obs = flow_flat  # Direct use, no qpos concatenation
+
+# In policy
+global_cond = nobs[:, :n_obs_steps].reshape(B, -1)  # (B, 512*2) = (B, 1024)
+```
+
+---
+
+### 2.2 Diffusion Model Architecture: ConditionalUnet1D
+
+**Total Parameters: 281,244,400 (281M parameters)**
+
+#### 2.2.1 Diffusion Step Encoder
+**Purpose:** Encode timestep information into embedding
+**Input:** Scalar timestep t ∈ [0, 99]
+**Output:** (batch, 256) embedding
+
+**Architecture:**
+```
+SinusoidalPosEmb(256)
+  ↓
+Linear(256 → 1024) + Mish
+  ↓
+Linear(1024 → 256)
+```
+
+**Parameters:** ~264K parameters
+
+---
+
+#### 2.2.2 Conditioning Path
+**Global Conditioning Dimension:**
+```python
+cond_dim = diffusion_step_embed_dim + global_cond_dim
+         = 256 + 1024 = 1280
+```
+
+**Purpose:** Combine timestep embedding with observation embedding
+- Timestep embedding: 256-dim
+- Observation global_cond: 1024-dim (512*2)
+- **Total conditioning:** 1280-dim
+
+---
+
+#### 2.2.3 UNet Encoder (Downsampling Path)
+
+**Configuration:**
+```python
+down_dims = [512, 1024, 2048]
+input_dim = 28  # action_dim, since obs_as_global_cond=True
+all_dims = [28, 512, 1024, 2048]
+```
+
+**Layer-by-layer:**
+
+**Level 0: Input → 512**
+- Input: (B, 28, 16) - action sequences
+- ConditionalResidualBlock1D(28 → 512, cond_dim=1280)
+  - Conv1d(28 → 512, kernel_size=5, padding=2)
+  - GroupNorm(n_groups=8)
+  - FiLM conditioning with cond_dim=1280
+  - Mish activation
+  - Parameters: ~15K + 1280*512*2 ≈ 1.3M
+- ConditionalResidualBlock1D(512 → 512, cond_dim=1280)
+  - Parameters: ~2.6M
+- Downsample1d(512): Conv1d(stride=2)
+  - Output: (B, 512, 8)
+  - Parameters: ~1.3M
+
+**Level 1: 512 → 1024**
+- Input: (B, 512, 8)
+- ConditionalResidualBlock1D(512 → 1024, cond_dim=1280)
+  - Parameters: ~5.2M
+- ConditionalResidualBlock1D(1024 → 1024, cond_dim=1280)
+  - Parameters: ~10.5M
+- Downsample1d(1024): Conv1d(stride=2)
+  - Output: (B, 1024, 4)
+  - Parameters: ~5.2M
+
+**Level 2: 1024 → 2048**
+- Input: (B, 1024, 4)
+- ConditionalResidualBlock1D(1024 → 2048, cond_dim=1280)
+  - Parameters: ~21M
+- ConditionalResidualBlock1D(2048 → 2048, cond_dim=1280)
+  - Parameters: ~42M
+- No downsampling (last level)
+  - Output: (B, 2048, 4)
+
+**Total Encoder Parameters: ~89M**
+
+---
+
+#### 2.2.4 UNet Bottleneck (Middle Modules)
+
+**Configuration:**
+```python
+mid_dim = 2048
+```
+
+**Architecture:**
+- ConditionalResidualBlock1D(2048 → 2048, cond_dim=1280)
+  - Parameters: ~42M
+- ConditionalResidualBlock1D(2048 → 2048, cond_dim=1280)
+  - Parameters: ~42M
+
+**Input/Output:** (B, 2048, 4) → (B, 2048, 4)
+
+**Total Bottleneck Parameters: ~84M**
+
+---
+
+#### 2.2.5 UNet Decoder (Upsampling Path)
+
+**Level 0: 2048 → 1024**
+- Skip connection from encoder: cat(2048, 2048) → 4096
+- Input: (B, 4096, 4)
+- ConditionalResidualBlock1D(4096 → 1024, cond_dim=1280)
+  - Parameters: ~42M
+- ConditionalResidualBlock1D(1024 → 1024, cond_dim=1280)
+  - Parameters: ~10.5M
+- Upsample1d(1024): ConvTranspose1d(stride=2)
+  - Output: (B, 1024, 8)
+  - Parameters: ~10.5M
+
+**Level 1: 1024 → 512**
+- Skip connection: cat(1024, 1024) → 2048
+- Input: (B, 2048, 8)
+- ConditionalResidualBlock1D(2048 → 512, cond_dim=1280)
+  - Parameters: ~10.5M
+- ConditionalResidualBlock1D(512 → 512, cond_dim=1280)
+  - Parameters: ~2.6M
+- Upsample1d(512): ConvTranspose1d(stride=2)
+  - Output: (B, 512, 16)
+  - Parameters: ~2.6M
+
+**Level 2: 512 → 28**
+- Skip connection: cat(512, 512) → 1024
+- Input: (B, 1024, 16)
+- ConditionalResidualBlock1D(1024 → 28, cond_dim=1280)
+  - Parameters: ~1.3M
+- ConditionalResidualBlock1D(28 → 28, cond_dim=1280)
+  - Parameters: ~37K
+- No upsampling (last level)
+  - Output: (B, 28, 16)
+
+**Total Decoder Parameters: ~80M**
+
+---
+
+#### 2.2.6 Final Output Layer
+
+**Architecture:**
+```
+Conv1dBlock(512 → 512, kernel_size=5)
+  - Conv1d + GroupNorm + Mish
+  ↓
+Conv1d(512 → 28, kernel_size=1)
+```
+
+**Input:** (B, 512, 16) - actually takes first skip connection output
+**Output:** (B, 28, 16) - raw action sequence
+
+**Parameters:** ~27M
+
+**Note:** There's a dimension mismatch in the original architecture. The final_conv expects 512 (start_dim), but the decoder outputs 28 (input_dim). In practice, this is resolved by the architecture design.
+
+---
+
+### 2.3 Diffusion Scheduler: DDPM
+
+**Configuration:**
+```yaml
+num_train_timesteps: 100
+beta_schedule: squaredcos_cap_v2
+beta_start: 0.0001
+beta_end: 0.02
+variance_type: fixed_small
+prediction_type: epsilon
+```
+
+**Forward Diffusion (Training):**
+```python
+# Add noise to clean actions
+noise = torch.randn_like(action)
+timesteps = torch.randint(0, 100, (batch_size,))
+noisy_action = sqrt(alpha_t) * action + sqrt(1-alpha_t) * noise
+
+# Model predicts noise
+predicted_noise = model(noisy_action, timesteps, global_cond=obs)
+loss = MSE(predicted_noise, noise)
+```
+
+**Reverse Diffusion (Inference):**
+```python
+# Start from pure noise
+trajectory = torch.randn(B, 16, 28)
+
+# Iterative denoising (100 steps)
+for t in [99, 98, ..., 1, 0]:
+    predicted_noise = model(trajectory, t, global_cond=obs)
+    trajectory = scheduler.step(predicted_noise, t, trajectory)
+
+# Final denoised trajectory is the action prediction
+action = trajectory[:, :n_action_steps, :]  # (B, 8, 28)
+```
+
+---
+
+### 2.4 Output Layer
+
+**Denormalization:**
+```python
+# Model outputs normalized actions
+naction = model_output[:, :n_action_steps, :]  # (B, 8, 28)
+
+# Denormalize to original action scale
+action = normalizer['action'].unnormalize(naction)
+```
+
+**Final Output:**
+- **Shape:** (batch, n_action_steps=8, action_dim=28)
+- **Meaning:** 8-step action sequence, each with 28-dimensional robot control
+- **Usage:** First 8 actions are executed, then get new observation and replan
+
+---
+
+### 2.5 Complete Forward Pass Summary
+
+**Training Phase:**
+```
+1. Input: obs (B, 2, 512) + action (B, 16, 28)
+2. Normalize obs and action
+3. Sample timestep t ~ Uniform(0, 99)
+4. Add noise: noisy_action = sqrt(alpha_t)*action + sqrt(1-alpha_t)*noise
+5. Global condition: obs.reshape(B, 1024)
+6. Timestep embedding: t → (B, 256)
+7. Conditioning: concat([timestep_emb, global_cond]) → (B, 1280)
+8. UNet forward: noisy_action + cond → predicted_noise (B, 16, 28)
+9. Loss: MSE(predicted_noise, noise)
+```
+
+**Inference Phase:**
+```
+1. Input: obs (B, 2, 512)
+2. Normalize obs
+3. Global condition: obs.reshape(B, 1024)
+4. Initialize: trajectory = randn(B, 16, 28)
+5. For t = 99 to 0:
+     - Timestep embedding: t → (B, 256)
+     - Conditioning: concat([timestep_emb, global_cond]) → (B, 1280)
+     - Predict noise: predicted_noise = UNet(trajectory, cond)
+     - Denoise one step: trajectory = DDPM_step(trajectory, predicted_noise, t)
+6. Extract actions: action = trajectory[:, :8, :]
+7. Denormalize: action = unnormalize(action)
+8. Output: action (B, 8, 28)
+```
+
+---
+
+## 3. Model Size Summary
+
+| Component | Parameters | Percentage |
+|-----------|------------|------------|
+| Diffusion Step Encoder | ~264K | 0.1% |
+| Down Encoder Level 0 | ~5M | 1.8% |
+| Down Encoder Level 1 | ~21M | 7.5% |
+| Down Encoder Level 2 | ~63M | 22.4% |
+| Bottleneck (Mid Modules) | ~84M | 29.9% |
+| Up Decoder Level 0 | ~63M | 22.4% |
+| Up Decoder Level 1 | ~16M | 5.7% |
+| Up Decoder Level 2 | ~2M | 0.7% |
+| Final Conv Layers | ~27M | 9.6% |
+| **Total** | **~281M** | **100%** |
+
+**Storage:**
+- FP32: 281M × 4 bytes = 1.12 GB
+- FP16: 281M × 2 bytes = 562 MB
+
+**Memory (Training with batch_size=64):**
+- Model: ~1.1 GB
+- Optimizer (AdamW): ~2.2 GB (2× model size)
+- Activations: ~3-5 GB (depends on horizon and batch size)
+- **Total GPU Memory: ~6-8 GB**
+
+---
+
+## 4. Hyperparameters Summary
+
+| Category | Parameter | Value | Description |
+|----------|-----------|-------|-------------|
+| **Data** | obs_dim | 512 | Flow data flattened (256×2) |
+| | action_dim | 28 | Robot joint controls |
+| | horizon | 16 | Total sequence length |
+| | n_obs_steps | 2 | Observation history |
+| | n_action_steps | 8 | Action prediction length |
+| **Model** | down_dims | [512, 1024, 2048] | UNet channel dims |
+| | kernel_size | 5 | Convolution kernel |
+| | n_groups | 8 | GroupNorm groups |
+| | diffusion_step_embed_dim | 256 | Timestep embedding |
+| **Diffusion** | num_train_timesteps | 100 | Diffusion steps |
+| | beta_schedule | squaredcos_cap_v2 | Noise schedule |
+| | num_inference_steps | 100 | Denoising steps |
+| **Training** | batch_size | 64 | Mini-batch size |
+| | learning_rate | 1e-4 | AdamW learning rate |
+| | num_epochs | 50-100 | Training epochs |
+| | val_ratio | 0.1 | Validation split |
+| **EMA** | power | 0.75 | EMA decay power |
+| | max_value | 0.9999 | Max EMA decay |
+
+---
+
+## 5. Training Results (Bucket Task - 50 Epochs)
+
+| Metric | Value | Interpretation |
+|--------|-------|----------------|
+| Final train_loss | 0.0586 | Diffusion denoising error on training set |
+| Final val_loss | 0.0945 | Diffusion denoising error on validation set |
+| train_action_mse_error | 0.74 | Direct action prediction MSE (denormalized) |
+| Total training samples | 1393 | 27 episodes × ~52 frames each |
+| Validation samples | 155 | 3 episodes |
+| Steps per epoch | 22 | 1393 / 64 ≈ 22 |
+| Total training time | ~1.5-2 hours | On single GPU |
+

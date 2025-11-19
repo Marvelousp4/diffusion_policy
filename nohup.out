@@ -1,0 +1,53 @@
+Loaded 30 episodes for task laptop
+wandb: Currently logged in as: superbp4 (superbp4-georgia-institute-of-technology) to https://api.wandb.ai. Use `wandb login --relogin` to force relogin
+wandb: setting up run hmvyvgmc
+wandb: Tracking run with wandb version 0.23.0
+wandb: Run data is saved locally in /home/lbai46/Documents/diffusion_policy/data/outputs/2025.11.19/10.47.09_train_dexart_laptop_diffusion_unet_image_dexart_laptop_image_abs/wandb/run-20251119_104715-hmvyvgmc
+wandb: Run `wandb offline` to turn off syncing.
+wandb: Syncing run 2025.11.19-10.47.09_train_dexart_laptop_diffusion_unet_image_dexart_laptop_image_abs
+wandb: ⭐️ View project at https://wandb.ai/superbp4-georgia-institute-of-technology/diffusion_policy_debug
+wandb: 🚀 View run at https://wandb.ai/superbp4-georgia-institute-of-technology/diffusion_policy_debug/runs/hmvyvgmc
+wandb: Detected [huggingface_hub.inference] in use.
+wandb: Use W&B Weave for improved LLM call tracing. Install Weave with `pip install weave` then add `import weave` to the top of your script.
+wandb: For more information, check out the docs at: https://weave-docs.wandb.ai/
+Training epoch 0:   0%|          | 0/44 [00:00<?, ?it/s]Training epoch 0:   2%|▏         | 1/44 [00:05<03:35,  5.01s/it, loss=1.12]Training epoch 0:   7%|▋         | 3/44 [00:06<01:09,  1.70s/it, loss=1.14]Training epoch 0:  11%|█▏        | 5/44 [00:08<00:58,  1.49s/it, loss=1.15]Training epoch 0:  14%|█▎        | 6/44 [00:09<00:53,  1.41s/it, loss=1.12]Training epoch 0:  16%|█▌        | 7/44 [00:11<00:51,  1.40s/it, loss=1.1] Training epoch 0:  18%|█▊        | 8/44 [00:12<00:48,  1.35s/it, loss=1.14]Training epoch 0:  20%|██        | 9/44 [00:13<00:47,  1.36s/it, loss=1.13]Training epoch 0:  23%|██▎       | 10/44 [00:15<00:44,  1.31s/it, loss=1.09]Training epoch 0:  25%|██▌       | 11/44 [00:16<00:45,  1.39s/it, loss=1.09]Training epoch 0:  27%|██▋       | 12/44 [00:17<00:43,  1.36s/it, loss=1.1] Training epoch 0:  30%|██▉       | 13/44 [00:19<00:40,  1.29s/it, loss=1.11]Training epoch 0:  34%|███▍      | 15/44 [00:20<00:31,  1.08s/it, loss=1.1] Training epoch 0:  39%|███▊      | 17/44 [00:22<00:28,  1.04s/it, loss=1.07]Training epoch 0:  43%|████▎     | 19/44 [00:24<00:24,  1.00it/s, loss=1.05]Training epoch 0:  48%|████▊     | 21/44 [00:26<00:21,  1.08it/s, loss=1.05]Training epoch 0:  52%|█████▏    | 23/44 [00:27<00:18,  1.11it/s, loss=1.05]Training epoch 0:  57%|█████▋    | 25/44 [00:29<00:17,  1.08it/s, loss=1.02]Training epoch 0:  61%|██████▏   | 27/44 [00:31<00:15,  1.08it/s, loss=1.05]Training epoch 0:  66%|██████▌   | 29/44 [00:33<00:13,  1.12it/s, loss=1.05]Training epoch 0:  70%|███████   | 31/44 [00:35<00:11,  1.11it/s, loss=1.03]Training epoch 0:  75%|███████▌  | 33/44 [00:36<00:09,  1.15it/s, loss=1.05]Training epoch 0:  80%|███████▉  | 35/44 [00:38<00:07,  1.13it/s, loss=1.02]Training epoch 0:  84%|████████▍ | 37/44 [00:40<00:06,  1.12it/s, loss=1.02]Training epoch 0:  89%|████████▊ | 39/44 [00:41<00:04,  1.20it/s, loss=1.03]Training epoch 0:  93%|█████████▎| 41/44 [00:43<00:02,  1.16it/s, loss=1.05]Training epoch 0:  98%|█████████▊| 43/44 [00:45<00:00,  1.11it/s, loss=1.03]                                                                            Validation epoch 0:   0%|          | 0/4 [00:00<?, ?it/s]Validation epoch 0:  25%|██▌       | 1/4 [00:01<00:03,  1.14s/it]Validation epoch 0:  75%|███████▌  | 3/4 [00:03<00:01,  1.02s/it]                                                                 Training epoch 1:   0%|          | 0/44 [00:00<?, ?it/s]                                                        Error executing job with overrides: []
+Traceback (most recent call last):
+  File "/home/lbai46/miniconda3/envs/robodiff/lib/python3.9/site-packages/torch/utils/data/dataloader.py", line 1163, in _try_get_data
+    data = self._data_queue.get(timeout=timeout)
+  File "/home/lbai46/miniconda3/envs/robodiff/lib/python3.9/multiprocessing/queues.py", line 113, in get
+    if not self._poll(timeout):
+  File "/home/lbai46/miniconda3/envs/robodiff/lib/python3.9/multiprocessing/connection.py", line 257, in poll
+    return self._poll(timeout)
+  File "/home/lbai46/miniconda3/envs/robodiff/lib/python3.9/multiprocessing/connection.py", line 424, in _poll
+    r = wait([self], timeout)
+  File "/home/lbai46/miniconda3/envs/robodiff/lib/python3.9/multiprocessing/connection.py", line 931, in wait
+    ready = selector.select(timeout)
+  File "/home/lbai46/miniconda3/envs/robodiff/lib/python3.9/selectors.py", line 416, in select
+    fd_event_list = self._selector.poll(timeout)
+  File "/home/lbai46/miniconda3/envs/robodiff/lib/python3.9/site-packages/torch/utils/data/_utils/signal_handling.py", line 66, in handler
+    _error_if_any_worker_fails()
+RuntimeError: DataLoader worker (pid 2185731) is killed by signal: Killed. 
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/lbai46/Documents/diffusion_policy/train.py", line 32, in main
+    workspace.run()
+  File "/home/lbai46/Documents/diffusion_policy/diffusion_policy/workspace/train_diffusion_unet_image_workspace.py", line 163, in run
+    for batch_idx, batch in enumerate(tepoch):
+  File "/home/lbai46/miniconda3/envs/robodiff/lib/python3.9/site-packages/tqdm/std.py", line 1195, in __iter__
+    for obj in iterable:
+  File "/home/lbai46/miniconda3/envs/robodiff/lib/python3.9/site-packages/torch/utils/data/dataloader.py", line 681, in __next__
+    data = self._next_data()
+  File "/home/lbai46/miniconda3/envs/robodiff/lib/python3.9/site-packages/torch/utils/data/dataloader.py", line 1359, in _next_data
+    idx, data = self._get_data()
+  File "/home/lbai46/miniconda3/envs/robodiff/lib/python3.9/site-packages/torch/utils/data/dataloader.py", line 1325, in _get_data
+    success, data = self._try_get_data()
+  File "/home/lbai46/miniconda3/envs/robodiff/lib/python3.9/site-packages/torch/utils/data/dataloader.py", line 1176, in _try_get_data
+    raise RuntimeError('DataLoader worker (pid(s) {}) exited unexpectedly'.format(pids_str)) from e
+RuntimeError: DataLoader worker (pid(s) 2185731) exited unexpectedly
+
+Set the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.
+[1;34mwandb[0m: 
+[1;34mwandb[0m: 🚀 View run [33m2025.11.19-10.47.09_train_dexart_laptop_diffusion_unet_image_dexart_laptop_image_abs[0m at: [34m[0m
+[1;34mwandb[0m: Find logs at: [1;35mdata/outputs/2025.11.19/10.47.09_train_dexart_laptop_diffusion_unet_image_dexart_laptop_image_abs/wandb/run-20251119_104715-hmvyvgmc/logs[0m
